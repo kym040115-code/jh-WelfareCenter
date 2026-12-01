@@ -58,16 +58,20 @@ const TAB_LABELS: Record<AdminTab, string> = {
 };
 
 const HEADING_FONT_OPTIONS = [
-  { value: 'Noto Serif KR', label: 'Noto Serif KR (고급 명조)' },
-  { value: 'Gowun Batang', label: '고운 바탕 (따뜻한 세리프)' },
+  { value: 'Gowun Dodum', label: '고운 돋움 (부드러운 둥근 고딕 · 추천)' },
+  { value: 'Gowun Batang', label: '고운 바탕 (따뜻하고 부드러운 명조)' },
+  { value: 'Sunflower', label: '해바라기 (둥글고 친근한 서체)' },
+  { value: 'Nanum Gothic', label: '나눔고딕 (편안한 고딕)' },
   { value: 'Hahmlet', label: '함렛 (단단한 모던 명조)' },
+  { value: 'Noto Serif KR', label: 'Noto Serif KR (고급 명조)' },
   { value: 'Noto Sans KR', label: 'Noto Sans KR (깔끔한 고딕)' },
 ];
 
 const BODY_FONT_OPTIONS = [
-  { value: 'Noto Sans KR', label: 'Noto Sans KR (표준 고딕)' },
+  { value: 'Gowun Dodum', label: '고운 돋움 (부드러운 고딕 · 추천)' },
+  { value: 'Nanum Gothic', label: '나눔고딕 (편안한 본문)' },
   { value: 'IBM Plex Sans KR', label: 'IBM Plex Sans KR (정돈된 본문)' },
-  { value: 'Gowun Dodum', label: '고운 돋움 (부드러운 고딕)' },
+  { value: 'Noto Sans KR', label: 'Noto Sans KR (표준 고딕)' },
 ];
 
 export function AdminDashboard({
@@ -2125,16 +2129,6 @@ export function AdminDashboard({
                 ) : (
                   <form onSubmit={handleChangePassword} className="space-y-4">
                     <div>
-                      <label className="block text-xs font-semibold mb-1.5">관리자 이메일</label>
-                      <input
-                        type="email"
-                        required
-                        value={newEmail}
-                        onChange={(e) => setNewEmail(e.target.value)}
-                        className="w-full px-3.5 py-2 text-sm border border-neutral-300 rounded-lg"
-                      />
-                    </div>
-                    <div>
                       <label className="block text-xs font-semibold mb-1.5">현재 비밀번호</label>
                       <input
                         type="password"
@@ -2164,7 +2158,7 @@ export function AdminDashboard({
                       className="px-4 py-2 text-sm font-semibold text-white rounded-lg cursor-pointer"
                       style={{ backgroundColor: draft.theme.accentColor }}
                     >
-                      계정 정보 변경
+                      비밀번호 변경
                     </button>
                   </form>
                 )}

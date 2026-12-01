@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Lock, ShieldCheck, X } from 'lucide-react';
 import type { AdminStatusResponse, AuthSession, ThemeConfig } from '../types/cms';
 
@@ -17,15 +17,35 @@ export function AdminAuthModal({
   theme,
   onAuthenticated,
 }: AdminAuthModalProps) {
-  const [email, setEmail] = useState(adminStatus.claimedEmailHint || 'kym040115@gmail.com');
+  const [status, setStatus] = useState<AdminStatusResponse>(adminStatus);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    setStatus(adminStatus);
+  }, [adminStatus]);
+
+  useEffect(() => {
+    if (!open) return;
+    setError('');
+    fetch('/api/admin/status')
+      .then(async (res) => {
+        const contentType = res.headers.get('content-type') || '';
+        if (res.ok && contentType.includes('application/json')) {
+          const latest = (await res.json()) as AdminStatusResponse;
+          setStatus(latest);
+        }
+      })
+      .catch(() => {
+        // Keep last known status
+      });
+  }, [open]);
+
   if (!open) return null;
 
-  const isFirstRunSetup = !adminStatus.configured && !adminStatus.usingEnvSecret;
+  const isFirstRunSetup = !status.configured && !status.usingEnvSecret;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -42,11 +62,20 @@ export function AdminAuthModal({
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim(), password }),
+        body: JSON.stringify({ password }),
       });
+
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        setError(
+          '백엔드 서버 응답을 받지 못했습니다. 새 창에서 개발용 주소(ais-dev)를 열었을 경우 Google 로그인이 필요하거나, 배포 주소(Shared App URL)로 접속해 주세요.'
+        );
+        return;
+      }
+
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || '인증에 실패했습니다.');
+        setError(data.error || '비밀번호가 일치하지 않습니다.');
         return;
       }
       setPassword('');
@@ -57,7 +86,9 @@ export function AdminAuthModal({
         expiresAt: data.expiresAt,
       });
     } catch {
-      setError('서버와 통신할 수 없습니다. 잠시 후 다시 시도해 주세요.');
+      setError(
+        '서버와 통신할 수 없습니다. 공유/배포된 앱 주소(Shared App URL)를 이용하거나 현재 창을 새로고침 후 다시 시도해 주세요.'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -96,46 +127,27 @@ export function AdminAuthModal({
           </div>
           <div>
             <h2 id="admin-auth-title" className="text-xl font-semibold leading-tight">
-              {isFirstRunSetup ? '최초 관리자 비밀번호 설정' : '관리자 대시보드 로그인'}
+              {isFirstRunSetup ? '최초 관리자 비밀번호 설정' : '관리자 로그인'}
             </h2>
             <p className="text-xs mt-0.5" style={{ color: theme.mutedTextColor }}>
               {isFirstRunSetup
-                ? '안전한 CMS 운영을 위해 최초 1회 관리자 비밀번호를 등록합니다.'
-                : 'JH 건강한 복지센터 통합 콘텐츠 관리 시스템'}
+                ? '사용하실 관리자 비밀번호를 1회 등록하면 바로 입장합니다.'
+                : '관리자 비밀번호를 입력하면 대시보드로 이동합니다.'}
             </p>
           </div>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 mt-6">
           <div>
-            <label htmlFor="admin-email" className="block text-sm font-medium mb-1.5">
-              관리자 이메일
-            </label>
-            <input
-              id="admin-email"
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="kym040115@gmail.com"
-              className="w-full px-3.5 py-2.5 rounded-lg border text-sm focus:outline-none focus:ring-2"
-              style={{
-                backgroundColor: theme.backgroundColor,
-                borderColor: theme.borderColor,
-                color: theme.textColor,
-              }}
-            />
-          </div>
-
-          <div>
             <label htmlFor="admin-password" className="block text-sm font-medium mb-1.5">
-              {isFirstRunSetup ? '새 비밀번호 설정 (6자 이상)' : '비밀번호'}
+              {isFirstRunSetup ? '관리자 비밀번호 설정 (6자 이상)' : '관리자 비밀번호'}
             </label>
             <input
               id="admin-password"
               type="password"
               required
               minLength={6}
+              autoFocus
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="비밀번호를 입력하세요"
@@ -172,7 +184,7 @@ export function AdminAuthModal({
           )}
 
           {error && (
-            <p className="text-sm font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+            <p className="text-sm font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 leading-relaxed">
               {error}
             </p>
           )}
@@ -195,7 +207,7 @@ export function AdminAuthModal({
               {submitting
                 ? '확인 중...'
                 : isFirstRunSetup
-                  ? '관리자 계정 등록 및 입장'
+                  ? '비밀번호 등록 및 입장'
                   : '로그인'}
             </button>
           </div>

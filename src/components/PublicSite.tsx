@@ -288,22 +288,22 @@ export function PublicSite({ siteData, isAdminLoggedIn, onOpenAdmin }: PublicSit
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
               <div className="lg:col-span-6 flex flex-col justify-center py-2">
                 <p
-                  className="text-sm font-medium tracking-wide mb-4"
+                  className="text-sm font-medium tracking-wide mb-3"
                   style={{ color: theme.accentColor }}
                 >
                   {hero.kicker}
                 </p>
                 <h1
-                  className="font-semibold tracking-tight leading-[1.22] mb-6"
+                  className="font-semibold tracking-tight leading-[1.35] mb-5 break-keep"
                   style={{
-                    fontSize: 'clamp(2.05rem, 3.6vw, 3.2rem)',
-                    fontFamily: `'${theme.headingFont}', serif`,
+                    fontSize: 'clamp(1.65rem, 2.45vw, 2.35rem)',
+                    fontFamily: `'${theme.headingFont}', 'Noto Sans KR', sans-serif`,
                   }}
                 >
                   {hero.headline}
                 </h1>
                 <p
-                  className="text-base sm:text-lg leading-relaxed mb-8 max-w-[54ch]"
+                  className="text-base sm:text-[17px] leading-relaxed mb-7 max-w-[50ch] break-keep"
                   style={{ color: theme.mutedTextColor }}
                 >
                   {hero.subheadline}

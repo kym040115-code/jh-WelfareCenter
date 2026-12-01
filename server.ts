@@ -232,17 +232,13 @@ async function startServer() {
     }
     const store = readStore();
     if (store.adminCredential !== null) {
-      res.status(409).json({ error: '관리자 계정이 이미 등록되어 있습니다. 로그인해 주세요.' });
+      res.status(409).json({ error: '관리자 비밀번호가 이미 등록되어 있습니다. 로그인해 주세요.' });
       return;
     }
 
-    const email = sanitizeText(req.body?.email, 160).toLowerCase();
+    const email = sanitizeText(req.body?.email, 160).toLowerCase() || process.env.ADMIN_EMAIL || 'kym040115@gmail.com';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      res.status(400).json({ error: '올바른 관리자 이메일을 입력해 주세요.' });
-      return;
-    }
     if (password.length < 6 || password.length > 128) {
       res.status(400).json({ error: '비밀번호는 6자 이상 128자 이하로 설정해 주세요.' });
       return;
@@ -263,23 +259,23 @@ async function startServer() {
     res.status(201).json({ token, email, expiresAt });
   });
 
-  // Admin login
+  // Admin login (passcode-only verification)
   app.post('/api/admin/login', (req, res) => {
     const store = readStore();
-    const emailInput = sanitizeText(req.body?.email, 160).toLowerCase();
     const passwordInput = typeof req.body?.password === 'string' ? req.body.password : '';
 
     const envPassword = (process.env.ADMIN_PASSWORD || '').trim();
-    const envEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+    const adminLabelEmail = (process.env.ADMIN_EMAIL || store.adminCredential?.email || 'kym040115@gmail.com')
+      .trim()
+      .toLowerCase();
 
     if (envPassword.length > 0) {
-      const expectedEmail = envEmail || store.adminCredential?.email || 'kym040115@gmail.com';
-      if (!timingSafeTextEqual(emailInput, expectedEmail) || !timingSafeTextEqual(passwordInput, envPassword)) {
-        res.status(401).json({ error: '이메일 또는 비밀번호가 일치하지 않습니다.' });
+      if (!timingSafeTextEqual(passwordInput, envPassword)) {
+        res.status(401).json({ error: '비밀번호가 일치하지 않습니다.' });
         return;
       }
-      const { token, expiresAt } = signSessionToken(expectedEmail);
-      res.json({ token, email: expectedEmail, expiresAt });
+      const { token, expiresAt } = signSessionToken(adminLabelEmail);
+      res.json({ token, email: adminLabelEmail, expiresAt });
       return;
     }
 
@@ -289,11 +285,8 @@ async function startServer() {
     }
 
     const candidateHash = hashPassword(passwordInput, store.adminCredential.salt);
-    if (
-      !timingSafeTextEqual(emailInput, store.adminCredential.email) ||
-      !timingSafeTextEqual(candidateHash, store.adminCredential.passwordHash)
-    ) {
-      res.status(401).json({ error: '이메일 또는 비밀번호가 일치하지 않습니다.' });
+    if (!timingSafeTextEqual(candidateHash, store.adminCredential.passwordHash)) {
+      res.status(401).json({ error: '비밀번호가 일치하지 않습니다.' });
       return;
     }
 
@@ -301,7 +294,7 @@ async function startServer() {
     res.json({ token, email: store.adminCredential.email, expiresAt });
   });
 
-  // Change admin credentials when authenticated (and not overridden by env)
+  // Change admin passcode when authenticated (and not overridden by env)
   app.post('/api/admin/change-password', requireAdmin, (req, res) => {
     if ((process.env.ADMIN_PASSWORD || '').trim().length > 0) {
       res.status(403).json({ error: '환경 변수(ADMIN_PASSWORD)로 잠금 설정되어 있어 대시보드에서 변경할 수 없습니다.' });
@@ -310,7 +303,6 @@ async function startServer() {
     const store = readStore();
     const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
     const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
-    const newEmail = sanitizeText(req.body?.newEmail, 160).toLowerCase();
 
     if (!store.adminCredential) {
       res.status(400).json({ error: '등록된 관리자 계정이 없습니다.' });
@@ -325,20 +317,18 @@ async function startServer() {
       res.status(400).json({ error: '새 비밀번호는 6자 이상으로 입력해 주세요.' });
       return;
     }
-    const targetEmail =
-      newEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail) ? newEmail : store.adminCredential.email;
 
     const salt = crypto.randomBytes(16).toString('hex');
     store.adminCredential = {
-      email: targetEmail,
+      email: store.adminCredential.email,
       passwordHash: hashPassword(newPassword, salt),
       salt,
       claimedAt: new Date().toISOString(),
     };
     writeStore(store);
 
-    const { token, expiresAt } = signSessionToken(targetEmail);
-    res.json({ token, email: targetEmail, expiresAt });
+    const { token, expiresAt } = signSessionToken(store.adminCredential.email);
+    res.json({ token, email: store.adminCredential.email, expiresAt });
   });
 
   // Authenticated full site update

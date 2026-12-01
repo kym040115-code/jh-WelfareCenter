@@ -11,13 +11,14 @@
     margin: 0;
     background-color: var(--jh-bg, #FAF6F0);
     color: var(--jh-text, #1E1916);
-    font-family: var(--jh-font-body, 'Noto Sans KR', sans-serif);
+    font-family: var(--jh-font-body, 'Gowun Dodum', 'Noto Sans KR', sans-serif);
     line-height: 1.65;
   }
 
   h1, h2, h3, h4 {
-    font-family: var(--jh-font-heading, 'Noto Serif KR', serif);
+    font-family: var(--jh-font-heading, 'Gowun Dodum', 'Noto Sans KR', sans-serif);
     text-wrap: balance;
+    word-break: keep-all;
   }
 }
 
