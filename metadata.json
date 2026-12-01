@@ -1,0 +1,6 @@
+{
+  "name": "JH 건강한 복지센터",
+  "description": "파주시 문산읍 주야간보호센터, 노인공동생활가정, 복지용구 전문기관 JH 건강한 복지센터 공식 웹사이트 및 통합 관리자 CMS",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
