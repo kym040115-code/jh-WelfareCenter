@@ -5,7 +5,6 @@ import {
   FileText,
   Globe,
   LayoutDashboard,
-  LogOut,
   Menu,
   MessageSquare,
   Palette,
@@ -20,8 +19,6 @@ import {
 } from 'lucide-react';
 import { THEME_PRESETS } from '../data/defaultSiteData';
 import type {
-  AdminStatusResponse,
-  AuthSession,
   EquipmentItem,
   InquiryItem,
   PostCategory,
@@ -34,14 +31,10 @@ import { ResilientImage } from './ResilientImage';
 
 interface AdminDashboardProps {
   siteData: SiteData;
-  session: AuthSession;
-  adminStatus: AdminStatusResponse;
   onSiteDataChange: (nextData: SiteData) => void;
   onSaveSiteData: (nextData: SiteData) => Promise<void>;
   onResetSiteData: () => Promise<void>;
   onExitToPublic: () => void;
-  onLogout: () => void;
-  onSessionUpdated: (nextSession: AuthSession) => void;
 }
 
 type AdminTab = 'overview' | 'posts' | 'content' | 'design' | 'seo' | 'inquiries' | 'settings';
@@ -54,7 +47,7 @@ const TAB_LABELS: Record<AdminTab, string> = {
   design: '테마 · 색상 · 폰트',
   seo: 'SEO 도구 · 소셜 연동',
   inquiries: '상담 문의 관리',
-  settings: '계정 및 초기화',
+  settings: '초기화 설정',
 };
 
 const HEADING_FONT_OPTIONS = [
@@ -76,14 +69,10 @@ const BODY_FONT_OPTIONS = [
 
 export function AdminDashboard({
   siteData,
-  session,
-  adminStatus,
   onSiteDataChange,
   onSaveSiteData,
   onResetSiteData,
   onExitToPublic,
-  onLogout,
-  onSessionUpdated,
 }: AdminDashboardProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [contentSubTab, setContentSubTab] = useState<ContentSubTab>('basic');
@@ -106,12 +95,6 @@ export function AdminDashboard({
   const [inquiriesLoading, setInquiriesLoading] = useState(false);
   const [inquiryStatusFilter, setInquiryStatusFilter] = useState<'전체' | '대기중' | '상담완료'>('전체');
 
-  // Password change state
-  const [currentPw, setCurrentPw] = useState('');
-  const [newEmail, setNewEmail] = useState(session.email);
-  const [newPw, setNewPw] = useState('');
-  const [pwMsg, setPwMsg] = useState('');
-  const [pwErr, setPwErr] = useState('');
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 
   useEffect(() => {
@@ -121,9 +104,7 @@ export function AdminDashboard({
   const fetchInquiries = async () => {
     setInquiriesLoading(true);
     try {
-      const res = await fetch('/api/inquiries', {
-        headers: { Authorization: `Bearer ${session.token}` },
-      });
+      const res = await fetch('/api/inquiries');
       if (res.ok) {
         const list = (await res.json()) as InquiryItem[];
         setInquiries(list);
@@ -135,7 +116,7 @@ export function AdminDashboard({
 
   useEffect(() => {
     fetchInquiries();
-  }, [session.token]);
+  }, []);
 
   const handleSaveAll = async (nextDraft: SiteData = draft) => {
     setSaving(true);
@@ -190,7 +171,6 @@ export function AdminDashboard({
         method,
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${session.token}`,
         },
         body: JSON.stringify(editingPost),
       });
@@ -219,7 +199,6 @@ export function AdminDashboard({
     try {
       const res = await fetch(`/api/posts/${postId}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${session.token}` },
       });
       if (res.ok) {
         updateDraft((prev) => ({
@@ -244,7 +223,6 @@ export function AdminDashboard({
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${session.token}`,
       },
       body: JSON.stringify({ status, adminNote }),
     });
@@ -257,38 +235,10 @@ export function AdminDashboard({
   const handleDeleteInquiry = async (id: string) => {
     const res = await fetch(`/api/inquiries/${id}`, {
       method: 'DELETE',
-      headers: { Authorization: `Bearer ${session.token}` },
     });
     if (res.ok) {
       setInquiries((prev) => prev.filter((item) => item.id !== id));
     }
-  };
-
-  const handleChangePassword = async (e: FormEvent) => {
-    e.preventDefault();
-    setPwMsg('');
-    setPwErr('');
-    const res = await fetch('/api/admin/change-password', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${session.token}`,
-      },
-      body: JSON.stringify({
-        currentPassword: currentPw,
-        newEmail: newEmail.trim(),
-        newPassword: newPw,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setPwErr(data.error || '계정 정보 변경에 실패했습니다.');
-      return;
-    }
-    onSessionUpdated({ token: data.token, email: data.email, expiresAt: data.expiresAt });
-    setCurrentPw('');
-    setNewPw('');
-    setPwMsg('관리자 계정 정보가 안전하게 변경되었습니다.');
   };
 
   const filteredPosts = useMemo(() => {
@@ -337,7 +287,7 @@ export function AdminDashboard({
     { id: 'design', label: '테마 · 색상 · 폰트', icon: Palette },
     { id: 'seo', label: 'SEO 도구 · 소셜 연동', icon: Globe },
     { id: 'inquiries', label: '상담 문의 관리', icon: MessageSquare },
-    { id: 'settings', label: '계정 및 초기화', icon: Settings },
+    { id: 'settings', label: '초기화 설정', icon: Settings },
   ];
 
   return (
@@ -380,14 +330,14 @@ export function AdminDashboard({
         </nav>
 
         <div className="p-4 border-t border-neutral-200 space-y-2">
-          <p className="text-xs text-neutral-500 truncate px-1">{session.email}</p>
+          <p className="text-xs text-neutral-500 truncate px-1">{draft.siteInfo.representative} 대표 관리자 모드</p>
           <button
             type="button"
-            onClick={onLogout}
+            onClick={onExitToPublic}
             className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-neutral-700 border border-neutral-200 rounded-lg hover:bg-neutral-50 cursor-pointer"
           >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>로그아웃</span>
+            <Eye className="w-3.5 h-3.5" />
+            <span>홈페이지로 돌아가기</span>
           </button>
         </div>
       </aside>
@@ -440,11 +390,11 @@ export function AdminDashboard({
             <div className="p-4 border-t border-neutral-200">
               <button
                 type="button"
-                onClick={onLogout}
+                onClick={onExitToPublic}
                 className="w-full flex items-center justify-center gap-2 px-3 py-2.5 text-sm font-medium border border-neutral-200 rounded-lg"
               >
-                <LogOut className="w-4 h-4" />
-                <span>로그아웃</span>
+                <Eye className="w-4 h-4" />
+                <span>홈페이지로 돌아가기</span>
               </button>
             </div>
           </aside>
@@ -745,7 +695,6 @@ export function AdminDashboard({
                     label="대표 이미지"
                     value={editingPost.imageUrl}
                     onChange={(url) => setEditingPost({ ...editingPost, imageUrl: url })}
-                    token={session.token}
                     theme={draft.theme}
                   />
 
@@ -1121,7 +1070,6 @@ export function AdminDashboard({
                           hero: { ...prev.hero, heroImageUrl: url },
                         }))
                       }
-                      token={session.token}
                       theme={draft.theme}
                     />
 
@@ -1329,7 +1277,6 @@ export function AdminDashboard({
                             ),
                           }))
                         }
-                        token={session.token}
                         theme={draft.theme}
                       />
                     </div>
@@ -1956,7 +1903,6 @@ export function AdminDashboard({
                         seo: { ...prev.seo, ogImage: url },
                       }))
                     }
-                    token={session.token}
                     theme={draft.theme}
                   />
                 </div>
@@ -2113,57 +2059,9 @@ export function AdminDashboard({
             </div>
           )}
 
-          {/* 7. ACCOUNT & RESET SETTINGS TAB */}
+          {/* 7. RESET SETTINGS TAB */}
           {activeTab === 'settings' && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="bg-white border border-neutral-200 rounded-xl p-6 space-y-4">
-                <h2 className="text-base font-bold pb-2 border-b border-neutral-200">
-                  관리자 계정 보안 설정
-                </h2>
-                {adminStatus.usingEnvSecret ? (
-                  <p className="text-sm text-neutral-600 leading-relaxed">
-                    현재 서버 환경 변수(Secrets)의 <strong>ADMIN_PASSWORD</strong>로 관리자 인증이
-                    보호되고 있습니다. 비밀번호를 변경하려면 AI Studio의 Secrets 패널에서 값을
-                    수정해 주세요.
-                  </p>
-                ) : (
-                  <form onSubmit={handleChangePassword} className="space-y-4">
-                    <div>
-                      <label className="block text-xs font-semibold mb-1.5">현재 비밀번호</label>
-                      <input
-                        type="password"
-                        required
-                        value={currentPw}
-                        onChange={(e) => setCurrentPw(e.target.value)}
-                        className="w-full px-3.5 py-2 text-sm border border-neutral-300 rounded-lg"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold mb-1.5">
-                        새 비밀번호 (6자 이상)
-                      </label>
-                      <input
-                        type="password"
-                        required
-                        minLength={6}
-                        value={newPw}
-                        onChange={(e) => setNewPw(e.target.value)}
-                        className="w-full px-3.5 py-2 text-sm border border-neutral-300 rounded-lg"
-                      />
-                    </div>
-                    {pwMsg && <p className="text-xs font-medium text-emerald-700">{pwMsg}</p>}
-                    {pwErr && <p className="text-xs font-medium text-red-700">{pwErr}</p>}
-                    <button
-                      type="submit"
-                      className="px-4 py-2 text-sm font-semibold text-white rounded-lg cursor-pointer"
-                      style={{ backgroundColor: draft.theme.accentColor }}
-                    >
-                      비밀번호 변경
-                    </button>
-                  </form>
-                )}
-              </div>
-
+            <div className="max-w-xl">
               <div className="bg-white border border-neutral-200 rounded-xl p-6 space-y-4">
                 <h2 className="text-base font-bold pb-2 border-b border-neutral-200">
                   초기 샘플 콘텐츠 복원

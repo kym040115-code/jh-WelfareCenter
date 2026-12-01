@@ -4,39 +4,24 @@
  */
 
 import { useEffect, useState } from 'react';
-import { AdminAuthModal } from './components/AdminAuthModal';
 import { AdminDashboard } from './components/AdminDashboard';
 import { PublicSite } from './components/PublicSite';
 import { SeoHeadManager } from './components/SeoHeadManager';
 import { DEFAULT_SITE_DATA } from './data/defaultSiteData';
-import type { AdminStatusResponse, AuthSession, SiteData } from './types/cms';
+import type { SiteData } from './types/cms';
 
 export default function App() {
   const [siteData, setSiteData] = useState<SiteData>(DEFAULT_SITE_DATA);
-  const [adminStatus, setAdminStatus] = useState<AdminStatusResponse>({
-    configured: false,
-    usingEnvSecret: false,
-    claimedEmailHint: 'kym040115@gmail.com',
-  });
-  const [session, setSession] = useState<AuthSession | null>(null);
   const [viewMode, setViewMode] = useState<'public' | 'admin'>('public');
-  const [authModalOpen, setAuthModalOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
     const loadInitial = async () => {
       try {
-        const [siteRes, statusRes] = await Promise.all([
-          fetch('/api/site'),
-          fetch('/api/admin/status'),
-        ]);
+        const siteRes = await fetch('/api/site');
         if (active && siteRes.ok) {
           const data = (await siteRes.json()) as SiteData;
           setSiteData(data);
-        }
-        if (active && statusRes.ok) {
-          const status = (await statusRes.json()) as AdminStatusResponse;
-          setAdminStatus(status);
         }
       } catch {
         // Keep initial default data if network temporarily unavailable
@@ -58,54 +43,32 @@ export default function App() {
   }, [siteData.theme]);
 
   const handleOpenAdmin = () => {
-    if (session && session.expiresAt > Date.now()) {
-      setViewMode('admin');
-    } else {
-      setSession(null);
-      setAuthModalOpen(true);
-    }
-  };
-
-  const handleAuthenticated = (nextSession: AuthSession) => {
-    setSession(nextSession);
-    setAdminStatus((prev) => ({
-      ...prev,
-      configured: true,
-      claimedEmailHint: nextSession.email,
-    }));
-    setAuthModalOpen(false);
     setViewMode('admin');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleSaveSiteData = async (nextData: SiteData) => {
-    if (!session) throw new Error('관리자 인증이 필요합니다.');
     const res = await fetch('/api/site', {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${session.token}`,
       },
       body: JSON.stringify(nextData),
     });
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      throw new Error('서버 응답이 올바르지 않습니다. Shared App URL 또는 로그인된 창에서 다시 시도해 주세요.');
+    }
     const data = await res.json();
     if (!res.ok) {
-      if (res.status === 401) {
-        setSession(null);
-        setViewMode('public');
-        setAuthModalOpen(true);
-      }
       throw new Error(data.error || '저장에 실패했습니다.');
     }
     setSiteData(data as SiteData);
   };
 
   const handleResetSiteData = async () => {
-    if (!session) return;
     const res = await fetch('/api/site/reset', {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${session.token}`,
-      },
     });
     if (res.ok) {
       const data = (await res.json()) as SiteData;
@@ -113,42 +76,21 @@ export default function App() {
     }
   };
 
-  const handleLogout = () => {
-    setSession(null);
-    setViewMode('public');
-  };
-
   return (
     <>
       <SeoHeadManager siteData={siteData} />
 
-      {viewMode === 'admin' && session ? (
+      {viewMode === 'admin' ? (
         <AdminDashboard
           siteData={siteData}
-          session={session}
-          adminStatus={adminStatus}
           onSiteDataChange={setSiteData}
           onSaveSiteData={handleSaveSiteData}
           onResetSiteData={handleResetSiteData}
           onExitToPublic={() => setViewMode('public')}
-          onLogout={handleLogout}
-          onSessionUpdated={(next) => setSession(next)}
         />
       ) : (
-        <PublicSite
-          siteData={siteData}
-          isAdminLoggedIn={Boolean(session && session.expiresAt > Date.now())}
-          onOpenAdmin={handleOpenAdmin}
-        />
+        <PublicSite siteData={siteData} onOpenAdmin={handleOpenAdmin} />
       )}
-
-      <AdminAuthModal
-        open={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        adminStatus={adminStatus}
-        theme={siteData.theme}
-        onAuthenticated={handleAuthenticated}
-      />
     </>
   );
 }

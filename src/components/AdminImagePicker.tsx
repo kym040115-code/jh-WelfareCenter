@@ -7,7 +7,6 @@ import { ResilientImage } from './ResilientImage';
 interface AdminImagePickerProps {
   value: string;
   onChange: (nextUrl: string) => void;
-  token: string;
   theme: ThemeConfig;
   label?: string;
 }
@@ -15,7 +14,6 @@ interface AdminImagePickerProps {
 export function AdminImagePicker({
   value,
   onChange,
-  token,
   theme,
   label = '이미지 선택 또는 업로드',
 }: AdminImagePickerProps) {
@@ -50,7 +48,6 @@ export function AdminImagePicker({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ filename: file.name, dataUrl }),
       });

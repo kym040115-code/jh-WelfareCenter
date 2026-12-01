@@ -146,15 +146,3 @@ export interface SiteData {
   visibility: SectionVisibility;
   updatedAt: string;
 }
-
-export interface AdminStatusResponse {
-  configured: boolean;
-  usingEnvSecret: boolean;
-  claimedEmailHint: string | null;
-}
-
-export interface AuthSession {
-  token: string;
-  email: string;
-  expiresAt: number;
-}

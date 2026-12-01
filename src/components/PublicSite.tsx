@@ -17,7 +17,6 @@ import { ResilientImage } from './ResilientImage';
 
 interface PublicSiteProps {
   siteData: SiteData;
-  isAdminLoggedIn: boolean;
   onOpenAdmin: () => void;
 }
 
@@ -29,7 +28,7 @@ const POST_CATEGORIES: Array<'전체' | PostCategory> = [
   '복지용구 안내',
 ];
 
-export function PublicSite({ siteData, isAdminLoggedIn, onOpenAdmin }: PublicSiteProps) {
+export function PublicSite({ siteData, onOpenAdmin }: PublicSiteProps) {
   const { siteInfo, theme, hero, about, services, programs, equipments, posts, social, visibility } =
     siteData;
 
@@ -196,14 +195,6 @@ export function PublicSite({ siteData, isAdminLoggedIn, onOpenAdmin }: PublicSit
             >
               센터소식
             </a>
-            <button
-              type="button"
-              onClick={onOpenAdmin}
-              className="hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              style={{ color: isAdminLoggedIn ? theme.accentColor : theme.mutedTextColor }}
-            >
-              {isAdminLoggedIn ? '관리자 대시보드' : '관리자'}
-            </button>
           </nav>
 
           {/* Zone 3: 1 primary action (desktop) / Mobile menu trigger */}
@@ -255,17 +246,6 @@ export function PublicSite({ siteData, isAdminLoggedIn, onOpenAdmin }: PublicSit
                 {item.label}
               </a>
             ))}
-            <button
-              type="button"
-              onClick={() => {
-                setMobileMenuOpen(false);
-                onOpenAdmin();
-              }}
-              className="w-full text-left py-2.5 text-base font-medium border-b"
-              style={{ borderColor: theme.borderColor, color: theme.accentColor }}
-            >
-              {isAdminLoggedIn ? '관리자 대시보드 열기' : '관리자 로그인'}
-            </button>
             <a
               href="#consultation"
               onClick={() => setMobileMenuOpen(false)}
@@ -503,16 +483,16 @@ export function PublicSite({ siteData, isAdminLoggedIn, onOpenAdmin }: PublicSit
                   return (
                     <article
                       key={service.id}
-                      className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch border p-5 sm:p-8"
+                      className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center border p-5 sm:p-8"
                       style={{
                         backgroundColor: theme.cardColor,
                         borderColor: theme.borderColor,
                         borderRadius: radiusPx,
                       }}
                     >
-                      <div className={`lg:col-span-6 ${isReversed ? 'lg:order-2' : ''}`}>
+                      <div className={`lg:col-span-6 min-w-0 ${isReversed ? 'lg:order-2' : ''}`}>
                         <div
-                          className="aspect-[4/3] lg:h-full overflow-hidden border"
+                          className="w-full aspect-[4/3] overflow-hidden border"
                           style={{
                             borderColor: theme.borderColor,
                             borderRadius: innerRadiusPx,
@@ -531,7 +511,7 @@ export function PublicSite({ siteData, isAdminLoggedIn, onOpenAdmin }: PublicSit
                       </div>
 
                       <div
-                        className={`lg:col-span-6 flex flex-col justify-center ${
+                        className={`lg:col-span-6 min-w-0 flex flex-col justify-center ${
                           isReversed ? 'lg:order-1' : ''
                         }`}
                       >
@@ -1206,16 +1186,11 @@ export function PublicSite({ siteData, isAdminLoggedIn, onOpenAdmin }: PublicSit
               </div>
 
               <div className="space-y-2">
-                <p className="font-semibold">관리 및 공유</p>
+                <p className="font-semibold">공유 및 문의</p>
                 <div className="flex flex-col gap-1.5" style={{ color: theme.mutedTextColor }}>
-                  <button
-                    type="button"
-                    onClick={onOpenAdmin}
-                    className="text-left font-medium hover:underline cursor-pointer"
-                    style={{ color: theme.accentColor }}
-                  >
-                    {isAdminLoggedIn ? '관리자 대시보드 열기' : '관리자 대시보드 로그인'}
-                  </button>
+                  <a href="#consultation" className="hover:underline">
+                    온라인 상담 신청
+                  </a>
                   <button
                     type="button"
                     onClick={handleCopyShareLink}
@@ -1230,11 +1205,22 @@ export function PublicSite({ siteData, isAdminLoggedIn, onOpenAdmin }: PublicSit
           </div>
 
           <div
-            className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs"
+            className="pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs"
             style={{ color: theme.mutedTextColor }}
           >
-            <p>© {new Date().getFullYear()} {siteInfo.centerName}. All rights reserved.</p>
-            <p>{siteInfo.certificationText}</p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <p>© {new Date().getFullYear()} {siteInfo.centerName}. All rights reserved.</p>
+              <span aria-hidden="true" className="hidden sm:inline">·</span>
+              <p>{siteInfo.certificationText}</p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              className="self-end sm:self-auto text-[11px] opacity-55 hover:opacity-100 hover:underline transition-opacity cursor-pointer shrink-0"
+              style={{ color: theme.mutedTextColor }}
+            >
+              관리자
+            </button>
           </div>
         </div>
       </footer>

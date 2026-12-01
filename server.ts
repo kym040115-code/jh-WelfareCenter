@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
-import express, { type NextFunction, type Request, type Response } from 'express';
+import express, { type Request, type Response } from 'express';
 import { createServer as createViteServer } from 'vite';
 import { DEFAULT_SITE_DATA } from './src/data/defaultSiteData.ts';
 import type { InquiryItem, PostItem, SiteData } from './src/types/cms.ts';
@@ -20,21 +20,10 @@ const STORE_PATH = path.resolve(DATA_DIR, 'cms-store.json');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
-interface AdminCredential {
-  email: string;
-  passwordHash: string;
-  salt: string;
-  claimedAt: string;
-}
-
 interface CmsStore {
   siteData: SiteData;
   inquiries: InquiryItem[];
-  adminCredential: AdminCredential | null;
 }
-
-const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
-const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 
 function createInitialStore(): CmsStore {
   return {
@@ -61,7 +50,6 @@ function createInitialStore(): CmsStore {
         adminNote: '유선 상담 완료 · 3모터 전동침대 및 목욕의자 설치 일정 안내함',
       },
     ],
-    adminCredential: null,
   };
 }
 
@@ -92,7 +80,6 @@ function readStore(): CmsStore {
         posts: Array.isArray(parsed.siteData?.posts) ? parsed.siteData.posts : initial.siteData.posts,
       },
       inquiries: Array.isArray(parsed.inquiries) ? parsed.inquiries : initial.inquiries,
-      adminCredential: parsed.adminCredential ?? null,
     };
   } catch {
     const fallback = createInitialStore();
@@ -105,43 +92,6 @@ function writeStore(store: CmsStore): void {
   const tempPath = `${STORE_PATH}.${process.pid}.tmp`;
   fs.writeFileSync(tempPath, JSON.stringify(store, null, 2), 'utf8');
   fs.renameSync(tempPath, STORE_PATH);
-}
-
-function hashPassword(password: string, salt: string): string {
-  return crypto.scryptSync(password, salt, 64).toString('hex');
-}
-
-function timingSafeTextEqual(a: string, b: string): boolean {
-  const digestA = crypto.createHash('sha256').update(a).digest();
-  const digestB = crypto.createHash('sha256').update(b).digest();
-  return crypto.timingSafeEqual(digestA, digestB);
-}
-
-function signSessionToken(email: string): { token: string; expiresAt: number } {
-  const expiresAt = Date.now() + TOKEN_TTL_MS;
-  const payload = Buffer.from(JSON.stringify({ email, expiresAt })).toString('base64url');
-  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
-  return { token: `${payload}.${sig}`, expiresAt };
-}
-
-function verifySessionToken(token: string): { email: string; expiresAt: number } | null {
-  const parts = token.split('.');
-  if (parts.length !== 2) return null;
-  const [payload, sig] = parts;
-  const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
-  if (!timingSafeTextEqual(sig, expectedSig)) return null;
-  try {
-    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
-      email?: string;
-      expiresAt?: number;
-    };
-    if (!parsed.email || typeof parsed.expiresAt !== 'number' || parsed.expiresAt < Date.now()) {
-      return null;
-    }
-    return { email: parsed.email, expiresAt: parsed.expiresAt };
-  } catch {
-    return null;
-  }
 }
 
 function sanitizeSafeUrl(value: unknown, fallback = ''): string {
@@ -167,26 +117,6 @@ function sanitizeText(value: unknown, maxLength = 2000, fallback = ''): string {
   return value.trim().slice(0, maxLength);
 }
 
-interface AuthenticatedRequest extends Request {
-  adminEmail?: string;
-}
-
-function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
-  const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) {
-    res.status(401).json({ error: '관리자 인증이 필요합니다.' });
-    return;
-  }
-  const token = header.slice('Bearer '.length).trim();
-  const session = verifySessionToken(token);
-  if (!session) {
-    res.status(401).json({ error: '세션이 만료되었거나 유효하지 않습니다. 다시 로그인해 주세요.' });
-    return;
-  }
-  req.adminEmail = session.email;
-  next();
-}
-
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '5mb' }));
@@ -207,132 +137,13 @@ async function startServer() {
   });
 
   // Public site read
-  app.get('/api/site', (_req, res) => {
+  app.get('/api/site', (_req: Request, res: Response) => {
     const store = readStore();
     res.json(store.siteData);
   });
 
-  // Admin status
-  app.get('/api/admin/status', (_req, res) => {
-    const store = readStore();
-    const envPassword = (process.env.ADMIN_PASSWORD || '').trim();
-    const envEmail = (process.env.ADMIN_EMAIL || '').trim();
-    const usingEnvSecret = envPassword.length > 0;
-    const configured = usingEnvSecret || store.adminCredential !== null;
-    const claimedEmailHint = store.adminCredential?.email || envEmail || 'kym040115@gmail.com';
-    res.json({ configured, usingEnvSecret, claimedEmailHint });
-  });
-
-  // First-run admin claim/setup route (locked once claimed or when ADMIN_PASSWORD env is set)
-  app.post('/api/admin/setup', (req, res) => {
-    const envPassword = (process.env.ADMIN_PASSWORD || '').trim();
-    if (envPassword.length > 0) {
-      res.status(403).json({ error: '환경 변수로 관리자 비밀번호가 이미 설정되어 있습니다.' });
-      return;
-    }
-    const store = readStore();
-    if (store.adminCredential !== null) {
-      res.status(409).json({ error: '관리자 비밀번호가 이미 등록되어 있습니다. 로그인해 주세요.' });
-      return;
-    }
-
-    const email = sanitizeText(req.body?.email, 160).toLowerCase() || process.env.ADMIN_EMAIL || 'kym040115@gmail.com';
-    const password = typeof req.body?.password === 'string' ? req.body.password : '';
-
-    if (password.length < 6 || password.length > 128) {
-      res.status(400).json({ error: '비밀번호는 6자 이상 128자 이하로 설정해 주세요.' });
-      return;
-    }
-
-    const salt = crypto.randomBytes(16).toString('hex');
-    const passwordHash = hashPassword(password, salt);
-
-    store.adminCredential = {
-      email,
-      passwordHash,
-      salt,
-      claimedAt: new Date().toISOString(),
-    };
-    writeStore(store);
-
-    const { token, expiresAt } = signSessionToken(email);
-    res.status(201).json({ token, email, expiresAt });
-  });
-
-  // Admin login (passcode-only verification)
-  app.post('/api/admin/login', (req, res) => {
-    const store = readStore();
-    const passwordInput = typeof req.body?.password === 'string' ? req.body.password : '';
-
-    const envPassword = (process.env.ADMIN_PASSWORD || '').trim();
-    const adminLabelEmail = (process.env.ADMIN_EMAIL || store.adminCredential?.email || 'kym040115@gmail.com')
-      .trim()
-      .toLowerCase();
-
-    if (envPassword.length > 0) {
-      if (!timingSafeTextEqual(passwordInput, envPassword)) {
-        res.status(401).json({ error: '비밀번호가 일치하지 않습니다.' });
-        return;
-      }
-      const { token, expiresAt } = signSessionToken(adminLabelEmail);
-      res.json({ token, email: adminLabelEmail, expiresAt });
-      return;
-    }
-
-    if (!store.adminCredential) {
-      res.status(400).json({ error: '초기 관리자 비밀번호 설정이 필요합니다.' });
-      return;
-    }
-
-    const candidateHash = hashPassword(passwordInput, store.adminCredential.salt);
-    if (!timingSafeTextEqual(candidateHash, store.adminCredential.passwordHash)) {
-      res.status(401).json({ error: '비밀번호가 일치하지 않습니다.' });
-      return;
-    }
-
-    const { token, expiresAt } = signSessionToken(store.adminCredential.email);
-    res.json({ token, email: store.adminCredential.email, expiresAt });
-  });
-
-  // Change admin passcode when authenticated (and not overridden by env)
-  app.post('/api/admin/change-password', requireAdmin, (req, res) => {
-    if ((process.env.ADMIN_PASSWORD || '').trim().length > 0) {
-      res.status(403).json({ error: '환경 변수(ADMIN_PASSWORD)로 잠금 설정되어 있어 대시보드에서 변경할 수 없습니다.' });
-      return;
-    }
-    const store = readStore();
-    const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
-    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
-
-    if (!store.adminCredential) {
-      res.status(400).json({ error: '등록된 관리자 계정이 없습니다.' });
-      return;
-    }
-    const currentHash = hashPassword(currentPassword, store.adminCredential.salt);
-    if (!timingSafeTextEqual(currentHash, store.adminCredential.passwordHash)) {
-      res.status(401).json({ error: '현재 비밀번호가 올바르지 않습니다.' });
-      return;
-    }
-    if (newPassword.length < 6 || newPassword.length > 128) {
-      res.status(400).json({ error: '새 비밀번호는 6자 이상으로 입력해 주세요.' });
-      return;
-    }
-
-    const salt = crypto.randomBytes(16).toString('hex');
-    store.adminCredential = {
-      email: store.adminCredential.email,
-      passwordHash: hashPassword(newPassword, salt),
-      salt,
-      claimedAt: new Date().toISOString(),
-    };
-    writeStore(store);
-
-    const { token, expiresAt } = signSessionToken(store.adminCredential.email);
-    res.json({ token, email: store.adminCredential.email, expiresAt });
-  });
-
-  // Authenticated full site update
-  app.put('/api/site', requireAdmin, (req, res) => {
+  // Full site update
+  app.put('/api/site', (req: Request, res: Response) => {
     const store = readStore();
     const incoming = req.body as Partial<SiteData>;
 
@@ -414,7 +225,7 @@ async function startServer() {
   });
 
   // Reset site data to defaults
-  app.post('/api/site/reset', requireAdmin, (_req, res) => {
+  app.post('/api/site/reset', (_req: Request, res: Response) => {
     const store = readStore();
     store.siteData = structuredClone(DEFAULT_SITE_DATA);
     store.siteData.updatedAt = new Date().toISOString();
@@ -423,7 +234,7 @@ async function startServer() {
   });
 
   // Posts CRUD
-  app.post('/api/posts', requireAdmin, (req, res) => {
+  app.post('/api/posts', (req: Request, res: Response) => {
     const store = readStore();
     const title = sanitizeText(req.body?.title, 180);
     if (!title) {
@@ -448,7 +259,7 @@ async function startServer() {
     res.status(201).json(post);
   });
 
-  app.put('/api/posts/:id', requireAdmin, (req, res) => {
+  app.put('/api/posts/:id', (req: Request, res: Response) => {
     const store = readStore();
     const idx = store.siteData.posts.findIndex((p) => p.id === req.params.id);
     if (idx === -1) {
@@ -474,7 +285,7 @@ async function startServer() {
     res.json(updated);
   });
 
-  app.delete('/api/posts/:id', requireAdmin, (req, res) => {
+  app.delete('/api/posts/:id', (req: Request, res: Response) => {
     const store = readStore();
     const before = store.siteData.posts.length;
     store.siteData.posts = store.siteData.posts.filter((p) => p.id !== req.params.id);
@@ -488,7 +299,7 @@ async function startServer() {
   });
 
   // Safe image upload (base64 data URL -> confined file in data/uploads/)
-  app.post('/api/upload', requireAdmin, (req, res) => {
+  app.post('/api/upload', (req: Request, res: Response) => {
     const dataUrl = typeof req.body?.dataUrl === 'string' ? req.body.dataUrl : '';
     const match = /^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
     if (!match) {
@@ -540,12 +351,12 @@ async function startServer() {
   });
 
   // Admin inquiries management
-  app.get('/api/inquiries', requireAdmin, (_req, res) => {
+  app.get('/api/inquiries', (_req: Request, res: Response) => {
     const store = readStore();
     res.json(store.inquiries);
   });
 
-  app.patch('/api/inquiries/:id', requireAdmin, (req, res) => {
+  app.patch('/api/inquiries/:id', (req: Request, res: Response) => {
     const store = readStore();
     const idx = store.inquiries.findIndex((item) => item.id === req.params.id);
     if (idx === -1) {
@@ -565,7 +376,7 @@ async function startServer() {
     res.json(store.inquiries[idx]);
   });
 
-  app.delete('/api/inquiries/:id', requireAdmin, (req, res) => {
+  app.delete('/api/inquiries/:id', (req: Request, res: Response) => {
     const store = readStore();
     store.inquiries = store.inquiries.filter((item) => item.id !== req.params.id);
     writeStore(store);
